@@ -485,12 +485,12 @@ function viewMore(){
     <button class="btn block" data-act="demo">Demo-Daten laden</button>
     <button class="btn danger block" data-act="reset">Alle Daten löschen</button>
   </div>
-  <h3 class="sec">Übungen</h3>
+  <h3 class="sec">Übungen</h3><div class="muted small" style="margin:-2px 4px 10px">Tippe auf eine Übung, um Name oder Muskelgruppen zu ändern.</div>
   <button class="btn primary block" data-act="newEx" style="margin:0 0 12px">+ Eigene Übung anlegen</button>
   ${MUSCLES.map(m=>{const list=S.exercises.filter(e=>e.muscle===m);if(!list.length)return '';
-    return `<div class="card"><div class="grp" style="margin-top:0">${m}</div><div class="list">${list.map(e=>`<div class="li"><span>${esc(e.name)}
+    return `<div class="card"><div class="grp" style="margin-top:0">${m}</div><div class="list">${list.map(e=>`<button class="li" data-act="editEx" data-id="${e.id}"><span>${esc(e.name)}
       <div class="muted tiny">${e.sec&&e.sec.length?'auch: '+e.sec.map(esc).join(', '):'&nbsp;'}</div></span>
-      <span class="r">${uses[e.id]?`<span class="muted small">${uses[e.id]}×</span>`:`<button class="icon" data-act="delEx" data-id="${e.id}" aria-label="Übung löschen">✕</button>`}</span></div>`).join('')}</div></div>`}).join('')}
+      <span class="r"><span class="muted small">${uses[e.id]?uses[e.id]+'× · ':''}bearbeiten</span> <span class="chev" style="font-size:18px">›</span></span></button>`).join('')}</div></div>`}).join('')}
   <div class="muted tiny" style="text-align:center;margin-top:20px">GymLog · offline-fähige Web-App</div>`;
 }
 
@@ -512,11 +512,16 @@ function pickList(){
 }
 function openPicker(){ui.q='';openSheet(`<div class="row" style="margin-bottom:10px"><h2 class="ct">Übung hinzufügen</h2><button class="btn link" style="padding:0" data-act="newEx" data-from="pick">+ Neue</button></div>
   <input class="search" id="q" placeholder="Suchen …" autocomplete="off"><div id="pickList">${pickList()}</div>`)}
-function newExSheet(fromPick){ui.pickReturn=!!fromPick;openSheet(`<h2 class="ct">Neue Übung</h2>
-  <label class="fl" for="nxName">Name</label><input class="txt" id="nxName" placeholder="z. B. Brustpresse" autocomplete="off">
-  <label class="fl" for="nxMuscle">Hauptmuskel</label><select class="sel" id="nxMuscle">${MUSCLES.map(m=>`<option>${m}</option>`).join('')}</select>
-  <label class="fl">Nebenmuskeln (optional)</label><div class="chips">${MUSCLES.map(m=>`<label><input type="checkbox" value="${m}">${m}</label>`).join('')}</div>
-  <button class="btn primary block" data-act="saveEx" style="margin-top:18px">Speichern</button><button class="btn ghost block" data-act="closeSheet">Abbrechen</button>`)}
+function newExSheet(fromPick,id){ui.pickReturn=!!fromPick&&!id;const e=id?exById(id):null,sec=e?e.sec||[]:[];
+  const uses=id?S.workouts.filter(w=>w.exercises.some(x=>x.exId===id)).length:0;
+  openSheet(`<h2 class="ct">${e?'Übung bearbeiten':'Neue Übung'}</h2>
+  <label class="fl" for="nxName">Name</label><input class="txt" id="nxName" placeholder="z. B. Brustpresse" autocomplete="off" value="${e?esc(e.name):''}">
+  <label class="fl" for="nxMuscle">Hauptmuskel</label><select class="sel" id="nxMuscle">${MUSCLES.map(m=>`<option ${e&&e.muscle===m?'selected':''}>${m}</option>`).join('')}</select>
+  <label class="fl">Nebenmuskeln (optional)</label><div class="chips">${MUSCLES.map(m=>`<label><input type="checkbox" value="${m}" ${sec.includes(m)?'checked':''}>${m}</label>`).join('')}</div>
+  ${e&&uses?`<div class="muted small" style="margin-top:12px">In ${uses} Training${uses===1?'':'s'} verwendet – Änderungen gelten auch dort und in allen Auswertungen.</div>`:''}
+  <button class="btn primary block" data-act="saveEx" ${e?`data-id="${e.id}"`:''} style="margin-top:18px">Speichern</button>
+  ${e&&!uses?`<button class="btn danger block" data-act="delEx" data-id="${e.id}">Übung löschen</button>`:''}
+  <button class="btn ghost block" data-act="closeSheet">Abbrechen</button>`)}
 
 /* ---------- Aktionen ---------- */
 function newSets(exId,n){const last=lastFor(exId);return Array.from({length:n||(last?last.sets.length:3)},()=>({w:'',r:'',done:false}))}
@@ -577,9 +582,11 @@ const A={
   closeSheet:()=>closeSheet(),
   confirmOk:()=>{closeSheet();const f=pendingConfirm;pendingConfirm=null;f&&f()},
   newEx:d=>newExSheet(d.from==='pick'),
-  saveEx:()=>{const name=$('#nxName').value.trim();if(!name){$('#nxName').focus();return}
-    if(S.exercises.some(e=>e.name.toLowerCase()===name.toLowerCase())){toast('Diese Übung gibt es schon');return}
+  editEx:d=>newExSheet(false,d.id),
+  saveEx:d=>{const name=$('#nxName').value.trim();if(!name){$('#nxName').focus();return}
+    if(S.exercises.some(e=>e.id!==d.id&&e.name.toLowerCase()===name.toLowerCase())){toast('Diese Übung gibt es schon');return}
     const muscle=$('#nxMuscle').value,sec=[...document.querySelectorAll('.chips input:checked')].map(c=>c.value).filter(m=>m!==muscle);
+    if(d.id){const x=S.exercises.find(e=>e.id===d.id);if(x){x.name=name;x.muscle=muscle;x.sec=sec}save();closeSheet();render();toast(`„${esc(name)}“ gespeichert`);return}
     const e={id:'u'+uid(),name,muscle,sec};S.exercises.push(e);
     if(ui.pickReturn&&S.active){addExercise(e.id)}save();closeSheet();render();toast(`„${esc(name)}“ angelegt`)},
   delEx:d=>confirmSheet(`Übung „${esc(exById(d.id).name)}“ löschen?`,'Löschen',()=>{S.exercises=S.exercises.filter(e=>e.id!==d.id);save();render()}),
